@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Right Answer, Wrong Reason: Diagnosing and Breaking Shortcut Learning</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="kicker">Interactive Deep Learning Explainer</p>
+      <h1>Right Answer, Wrong Reason: Diagnosing and Breaking Shortcut Learning</h1>
+      <p class="subtitle">
+        Why a 100%-accurate neural network can completely ignore the object it was trained to recognize—and how to catch and fix it.
+      </p>
+      <div class="meta">
+        <span>Real ResNet-18 diagnostics + live 2D JS MLP</span>
+        <span>&middot;</span>
+        <span>5 min read &amp; interactive lab</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===================== SECTION 1 ===================== -->
+    <article class="prose">
+      <h2><span class="sec-num">1.</span>100% Accurate, 0% Useful</h2>
+      <p>
+        Imagine training a ResNet-18 classifier on a real Husky-vs-Wolf dataset and watching validation accuracy hit <strong>100%</strong>. Ready to ship? Not yet. In deep learning, high accuracy on an i.i.d. split only proves a model found <em>some</em> rule that separates the training data—not the concept you intended. Real-world failures follow the same pattern: hospital X-ray classifiers have learned to read metallic department tags instead of lungs, and ImageNet CNNs frequently classify by surface texture rather than object shape.
+      </p>
+      <p>
+        Below is a real ResNet-18 trained on the Kaggle Wolf-Husky dataset, where nearly all wolves appear on snow and huskies on grass. It scores <strong>100% (20/20)</strong> on a standard 80/20 validation split. Click <strong>Swap Background</strong> to test the exact same held-out animal on the opposite terrain, then toggle the <strong>Occlusion Heatmap</strong> (sliding a gray patch across the image to measure logit drops). Notice the crucial diagnostic distinction: <em>occlusion maps reveal correlation, whereas counterfactual background swaps prove causality</em>.
+      </p>
+    </article>
+
+    <section class="figure-card" aria-label="Interactive Husky vs Wolf counterfactual swap">
+      <div class="figure-header">
+        <h3 class="figure-title">Break the Classifier: Real ResNet-18 Counterfactual Test</h3>
+        <p class="figure-subtitle">Trained on Kaggle Wolf-Husky (100% biased val acc)</p>
+      </div>
+
+      <div class="cnn-grid">
+        <div class="cnn-stage">
+          <canvas id="cnn-canvas" width="384" height="384"></canvas>
+        </div>
+
+        <div class="cnn-panel">
+          <div class="cnn-controls">
+            <div class="btn-group" role="group" aria-label="Choose animal">
+              <button class="btn-tab active" data-animal="husky">Husky</button>
+              <button class="btn-tab" data-animal="wolf">Wolf</button>
+            </div>
+            <button id="btn-swap-bg" class="btn-primary">Swap Background → Snow</button>
+          </div>
+
+          <label class="toggle-label">
+            <input type="checkbox" id="chk-heatmap" />
+            Show Occlusion Sensitivity Heatmap (logit-margin drop)
+          </label>
+
+          <div class="pred-box">
+            <div class="pred-top">
+              <span id="cnn-pred-label" class="pred-label">Husky (100.0%)</span>
+              <span id="cnn-pred-badge" class="status-pill pill-ok">Correct</span>
+            </div>
+            <div class="meta-tags">
+              <span>True animal: <strong id="cnn-true-label">Husky</strong></span>
+              <span>Background: <strong id="cnn-bg-label">Grass</strong></span>
+            </div>
+            <div class="prob-row">
+              <span>Husky</span>
+              <div class="prob-track"><div id="bar-husky" class="prob-fill fill-husky" style="width: 100%"></div></div>
+              <span id="pct-husky" class="prob-pct">100.0%</span>
+            </div>
+            <div class="prob-row">
+              <span>Wolf</span>
+              <div class="prob-track"><div id="bar-wolf" class="prob-fill fill-wolf" style="width: 0%"></div></div>
+              <span id="pct-wolf" class="prob-pct">0.0%</span>
+            </div>
+          </div>
+
+          <div id="cnn-hover-readout" class="hover-readout">
+            Click "Swap Background" to test causality, or enable Occlusion Heatmap.
+          </div>
+        </div>
+      </div>
+
+      <p class="figure-caption">
+        Every probability and 14&times;14 occlusion map is precomputed directly from our trained ResNet-18. Swapping only the background flips predictions with &gt;99.7% confidence, while occlusion drops peak on the grass/snow ground—leaving the animal's face cold.
+      </p>
+    </section>
+
+    <!-- ===================== SECTION 2 ===================== -->
+    <article class="prose">
+      <h2><span class="sec-num">2.</span>Why Models Cheat—and Why Validation Lies</h2>
+      <p>
+        Shortcut learning isn't a bug in one architecture; it is the natural outcome of two forces working together. First, <strong>Empirical Risk Minimization (ERM)</strong> only minimizes <em>average</em> training loss—it rewards any predictive cue equally. Second, neural networks exhibit <strong>simplicity bias</strong>: gradient descent learns low-complexity linear cues (like background color) far faster than complex nonlinear features (like ear geometry). Once the easy shortcut drives loss on the majority of training points near zero, gradients shrink—and under standard L2 regularization, the optimizer stops bothering to learn the harder, 100%-predictive feature.
+      </p>
+      <p>
+        Worse, a random 80/20 validation split hides this collapse because it inherits the exact same spurious correlation. To expose shortcuts, we slice performance into a <strong>2&times;2 Subgroup Matrix</strong> (<em>Class &times; Background</em>) and track <strong>Worst-Group Accuracy (WGA)</strong>—the accuracy on the hardest minority slice.
+      </p>
+      <p>
+        Explore this live below. This is a real 2-layer ReLU MLP running genuine forward and backward passes in your browser. Horizontal <code>x₁</code> is an easy linear shortcut (Grass vs. Snow, correlated <code>p</code> with the label); vertical <code>x₂</code> is a harder nonlinear true feature (Wolves occupy the center horizontal band, Huskies the outer bands). Drag the correlation slider to <strong>97%</strong> and watch the black decision boundary collapse into a vertical line while <strong>Biased Val Accuracy</strong> stays green and <strong>WGA</strong> crashes.
+      </p>
+    </article>
+
+    <section id="playground-section" class="figure-card" aria-label="Interactive 2D MLP shortcut playground">
+      <div class="figure-header">
+        <h3 class="figure-title">Live 2D Lazy-Learner Playground (Real JS MLP)</h3>
+        <p class="figure-subtitle">2 &rarr; 16 (ReLU) &rarr; 1 &middot; SGD + Momentum &middot; L2 = 0.015</p>
+      </div>
+
+      <div class="playground-toolbar">
+        <div class="slider-wrap">
+          <label for="slider-corr">Spurious Correlation (p):</label>
+          <input type="range" id="slider-corr" min="50" max="99" step="1" value="95" />
+          <span id="corr-value" class="slider-val">95%</span>
+        </div>
+
+        <div class="btn-group" role="group" aria-label="Training objective">
+          <button class="btn-tab active" data-mode="erm">Standard ERM</button>
+          <button class="btn-tab" data-mode="group_dro">Group DRO</button>
+          <button class="btn-tab" data-mode="augment">Bg Randomization</button>
+          <button class="btn-tab" data-mode="dfr">Last-Layer (DFR)</button>
+        </div>
+
+        <button id="btn-train" class="btn-primary">Retrain</button>
+      </div>
+
+      <div class="playground-grid">
+        <div class="canvas-wrap">
+          <canvas id="mlp-canvas" width="440" height="440"></canvas>
+          <div class="canvas-footer">
+            <span id="mlp-step-status">Training...</span>
+            <label class="toggle-label">
+              <input type="checkbox" id="chk-true-boundary" checked />
+              True boundary guide
+            </label>
+          </div>
+        </div>
+
+        <div class="metrics-col">
+          <div class="metric-pair">
+            <div class="metric-card metric-good">
+              <div class="metric-name">Biased Val Avg</div>
+              <div id="metric-biased-acc" class="metric-value">--%</div>
+            </div>
+            <div id="card-wga" class="metric-card metric-danger">
+              <div class="metric-name">Worst-Group Acc</div>
+              <div id="metric-wga" class="metric-value">--%</div>
+            </div>
+          </div>
+
+          <div class="subgroup-box">
+            <p class="subgroup-title">2&times;2 Subgroup Matrix (Balanced Test)</p>
+            <div class="sg-grid">
+              <div id="sg-0" class="sg-cell"><span>Husky + Grass</span><span class="sg-val">--%</span></div>
+              <div id="sg-1" class="sg-cell"><span>Husky + Snow ★</span><span class="sg-val">--%</span></div>
+              <div id="sg-2" class="sg-cell"><span>Wolf + Grass ★</span><span class="sg-val">--%</span></div>
+              <div id="sg-3" class="sg-cell"><span>Wolf + Snow</span><span class="sg-val">--%</span></div>
+            </div>
+          </div>
+
+          <div class="curve-box">
+            <div class="legend-inline">
+              <span><i class="dot" style="background:#15803d"></i>Biased Val Avg</span>
+              <span><i class="dot" style="background:#dc2626"></i>Worst-Group Acc</span>
+            </div>
+            <canvas id="curve-canvas" width="380" height="125"></canvas>
+          </div>
+
+          <p id="mode-note" class="mode-note"></p>
+        </div>
+      </div>
+
+      <p class="figure-caption">
+        Points with dark outlines (★) are minority examples where background disagrees with class. A vertical decision boundary means the MLP cheated using <code>x₁</code>; two horizontal bands mean it learned the true nonlinear feature <code>x₂</code>.
+      </p>
+    </section>
+
+    <!-- ===================== SECTION 3 ===================== -->
+    <article class="prose">
+      <h2><span class="sec-num">3.</span>The Phase Transition: Where ERM Collapses</h2>
+      <p>
+        How strong must a spurious correlation be before ERM abandons the true feature? To test this directly, we swept <code>p</code> from 50% to 99% across three random seeds on our 2-layer MLP—running live right now below.
+      </p>
+      <p>
+        Rather than degrading smoothly, ERM undergoes a sharp <strong>phase transition</strong>. Below <code>p = 80%</code>, enough minority counterexamples exist to force the MLP to learn the horizontal bands, yielding near-100% WGA. Between <strong>85% and 95%</strong>, however, WGA falls off a cliff (from ~85% down to single digits) while Biased Validation Accuracy stays deceptively above 95%—and even <em>rises</em> at 99% as the shortcut becomes cleaner! Toggle <strong>Low L2</strong> vs. <strong>Standard L2</strong> to see a subtle interaction: stronger regularization amplifies simplicity bias and shifts the cliff leftward.
+      </p>
+    </article>
+
+    <section class="figure-card" aria-label="Spurious correlation phase-transition sweep">
+      <div class="figure-header">
+        <h3 class="figure-title">Empirical Experiment: WGA Phase Transition (p = 50% &rarr; 99%)</h3>
+        <p id="sweep-status" class="figure-subtitle">Computing live sweep...</p>
+      </div>
+
+      <div class="sweep-toolbar">
+        <div class="legend-inline" style="margin:0">
+          <span><i class="dot" style="background:#15803d"></i>Biased Val Avg (ERM)</span>
+          <span><i class="dot" style="background:#dc2626"></i>Worst-Group Acc (ERM)</span>
+          <span><i class="dot" style="background:#1d6fa5"></i>WGA after DFR (dashed)</span>
+        </div>
+
+        <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+          <div class="btn-group" role="group" aria-label="Weight decay">
+            <button class="btn-tab active" data-sweep-wd="0.015">Standard L2 (0.015)</button>
+            <button class="btn-tab" data-sweep-wd="0.005">Low L2 (0.005)</button>
+          </div>
+          <button id="btn-run-sweep" class="btn-outline">Re-run Sweep</button>
+        </div>
+      </div>
+
+      <canvas id="sweep-canvas" width="880" height="270"></canvas>
+
+      <p class="figure-caption">
+        Notice the blue dashed curve: even at <code>p = 99%</code> where ERM's WGA collapses to 0%, retraining only the final linear layer (DFR) recovers &gt;95% WGA—proving the hidden layer still encoded <code>x₂</code> even while the output head ignored it. Click any point to load that <code>p</code> in the playground above.
+      </p>
+    </section>
+
+    <!-- ===================== SECTION 4 ===================== -->
+    <article class="prose">
+      <h2><span class="sec-num">4.</span>Breaking the Shortcut</h2>
+      <p>
+        Collecting more data from the same biased source or scaling up the model rarely fixes shortcuts—it often makes the spurious signal even cleaner. Instead, breaking a shortcut requires changing the data, the objective, or the readout:
+      </p>
+      <ul>
+        <li><strong>Background Randomization (Data-centric):</strong> Counterfactually randomizing backgrounds breaks the correlation at the source (<code>p &rarr; 50%</code>), leaving only the true feature predictive.</li>
+        <li><strong>Group DRO (Optimization-centric):</strong> Instead of minimizing average loss, Group DRO exponentially upweights whichever subgroup has the worst loss at each step—though in practice, it requires knowing the spurious group labels upfront.</li>
+        <li><strong>Last-Layer Retraining / DFR (Representation-centric):</strong> As the dashed curve in Section 3 revealed, ERM's hidden layer often still extracts the true feature. Freezing hidden weights and retraining only the output layer on a tiny balanced set (just 60 points here) snaps the boundary back to the horizontal bands.</li>
+      </ul>
+
+      <div class="fix-actions">
+        <button class="btn-outline" data-jump-mode="augment">Try Bg Randomization &uarr;</button>
+        <button class="btn-outline" data-jump-mode="group_dro">Try Group DRO &uarr;</button>
+        <button class="btn-outline" data-jump-mode="dfr">Try Last-Layer DFR &uarr;</button>
+      </div>
+
+      <div class="checklist">
+        <h3>Engineering Takeaway: A 3-Step Anti-Shortcut Checklist</h3>
+        <ol>
+          <li><strong>Audit Worst-Group Accuracy:</strong> Never trust average validation accuracy alone; slice metrics by known environments or failure clusters.</li>
+          <li><strong>Stress-test causally:</strong> Pair saliency maps with counterfactual edits (swapping backgrounds or metadata) to separate correlation from cause.</li>
+          <li><strong>Fix data or objective first:</strong> Before changing architectures, test counterfactual augmentation, Group DRO, or cheap last-layer retraining on a small balanced audit set.</li>
+        </ol>
+      </div>
+    </article>
+
+    <!-- ===================== REFERENCES (EXCLUDED FROM WORD LIMIT) ===================== -->
+    <section id="references" aria-label="References">
+      <h2>References &amp; Data Attribution</h2>
+      <ol>
+        <li>Ribeiro, M. T., Singh, S., &amp; Guestrin, C. (2016). "Why Should I Trust You?": Explaining the Predictions of Any Classifier (LIME). <em>KDD</em>.</li>
+        <li>Geirhos, R., Jacobsen, J.-H., Michaelis, C., Zemel, R., Brendel, W., Bethge, M., &amp; Wichmann, F. A. (2020). Shortcut Learning in Deep Neural Networks. <em>Nature Machine Intelligence</em>.</li>
+        <li>Shah, H., Tamuly, K., Raghunathan, A., Jain, P., &amp; Netrapalli, P. (2020). The Pitfalls of Simplicity Bias in Neural Networks. <em>NeurIPS</em>.</li>
+        <li>Sagawa, S., Koh, P. W., Hashimoto, T. B., &amp; Liang, P. (2020). Distributionally Robust Neural Networks for Group Shifts (Group DRO). <em>ICLR</em>.</li>
+        <li>Kirichenko, P., Izmailov, P., &amp; Wilson, A. G. (2023). Last Layer Re-Training is Sufficient for Robustness to Spurious Correlations (DFR). <em>ICLR</em>.</li>
+        <li>Dataset: Alagamy, K. <em>Wolf-Husky Classifier Dataset</em>, Kaggle (<code>karimalagamy/wolf-husky-classifier-dataset</code>).</li>
+      </ol>
+    </section>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

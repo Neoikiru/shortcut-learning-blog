@@ -1,0 +1,17 @@
+# Virtual environment & Python cache
+.venv/
+__pycache__/
+*.pyc
+
+# Raw datasets & intermediate images (keep offline_cnn/run_husky_wolf_cnn.py for reproducibility)
+data/
+offline_cnn/raw/
+
+# Assignment working files & submission artifacts
+AI_log.jsonl
+*.jsonl
+*.zip
+*.pdf
+task.md
+idea.md
+.DS_Store
